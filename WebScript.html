@@ -844,9 +844,9 @@
       const tombol = function (k, label, jml) { return '<button class="tombol kecil' + (filter === k ? ' gelap' : '') + '" data-ring="' + k + '" type="button">' + label + ' (' + jml + ')</button>'; };
       $('ringTempo').innerHTML = '<div class="kartu-kepala" style="margin-bottom:8px"><h4>Ringkasan customer (sama dengan kolom CUSTOMER / PEMBELIAN di inventory)</h4></div>' +
         '<div class="aksi-bawah" style="justify-content:flex-start;margin:0 0 8px">' + tombol('semua', 'Semua', d.toko.length) + tombol('LOCKED', 'LOCKED', n.LOCKED) + tombol('lain', 'Mendekati batas', n.lain) + tombol('UNLOCKED', 'UNLOCKED', n.UNLOCKED) + '</div>' +
-        '<div style="max-height:360px;overflow:auto">' + tabel(['Customer', 'Pembelian', 'Invoice LOCKED', ''], tampil.map(function (t) {
+        '<div style="max-height:360px;overflow:auto">' + tabel(['Customer', 'Pembelian', 'Invoice lewat tempo', ''], tampil.map(function (t) {
           return { sel: [esc(t.customer), lencanaStatus(t.status), esc(t.invoice.map(function (i) { return i.noInv + ' (tempo ' + i.tempo + ')'; }).join(', ')),
-            t.status === 'LOCKED' && S.nama === 'ADMIN' ? '<button class="tombol kecil" data-perpanjang="' + esc(t.customer) + '" type="button">🔓 Perpanjang</button>' : ''] };
+            t.status !== 'UNLOCKED' && t.invoice.length && S.nama === 'ADMIN' ? '<button class="tombol kecil" data-perpanjang="' + esc(t.customer) + '" type="button">🔓 Perpanjang</button>' : ''] };
         })) + '</div>' +
         '<p class="redup">Mendekati batas = sudah lewat tempo tapi masih dalam masa tenggang; angka HARI sama dengan yang tampil di inventory.</p>';
       $('ringTempo').querySelectorAll('[data-ring]').forEach(function (b) { b.onclick = function () { S.ringFilter = b.dataset.ring; muatRingkasanTempo(); }; });
@@ -2287,18 +2287,17 @@
     const t = PT.toko.filter(function (x) { return x.customer === $('ptToko').value; })[0];
     const hari = parseInt($('ptHari').value, 10);
     if (!t) { $('ptPratinjau').innerHTML = ''; return; }
-    $('ptPratinjau').innerHTML = '<p class="redup">' + esc(t.customer) + ' · ' + t.invoice.length + ' invoice LOCKED akan diperpanjang' + (hari > 0 ? ' ' + hari + ' hari' : '') + ':</p>' +
+    $('ptPratinjau').innerHTML = '<p class="redup">' + esc(t.customer) + ' · ' + t.invoice.length + ' invoice ' + (t.jenis === 'LOCKED' ? 'LOCKED' : 'lewat tempo (masa tenggang)') + ' akan diperpanjang' + (hari > 0 ? ' ' + hari + ' hari' : '') + ':</p>' +
       tabel(['No Inv', 'Tempo lama', 'Tempo baru'], t.invoice.map(function (i) { return { sel: [esc(i.noInv), esc(i.tempo), hari > 0 && i.tempoIso ? '<b>' + tglTambah(i.tempoIso, hari) + '</b>' : '-'] }; }));
   }
   function muatTempoToko(pilih) {
     if (pilih) PT.pilih = pilih;
     api('tempoTokoDaftar', {}, 'Menghitung status toko…').then(function (d) {
-      PT.toko = d.toko.filter(function (t) { return t.status === 'LOCKED'; });
-      const lain = d.toko.filter(function (t) { return t.status !== 'LOCKED' && t.status !== 'UNLOCKED'; });
-      $('ptToko').innerHTML = '<option value="">— pilih toko LOCKED —</option>' + PT.toko.map(function (t) { return '<option>' + esc(t.customer) + '</option>'; }).join('');
+      // toko LOCKED + toko masa tenggang ("-N HARI") bisa diperpanjang
+      PT.toko = d.toko.filter(function (t) { return t.status !== 'UNLOCKED' && t.invoice.length; });
+      $('ptToko').innerHTML = '<option value="">— pilih toko —</option>' + PT.toko.map(function (t) { return '<option value="' + esc(t.customer) + '">' + esc(t.customer) + ' (' + esc(t.status) + ')</option>'; }).join('');
       if (PT.pilih) { $('ptToko').value = PT.pilih; PT.pilih = ''; }
-      $('ptDaftar').innerHTML = (PT.toko.length ? '' : '<div class="sukses">Tidak ada toko LOCKED saat ini.</div>') +
-        (lain.length ? '<p class="redup">Mendekati batas (masih bisa SJ): ' + lain.map(function (t) { return esc(t.customer) + ' ' + lencanaStatus(t.status); }).join(' · ') + '</p>' : '');
+      $('ptDaftar').innerHTML = PT.toko.length ? '' : '<div class="sukses">Tidak ada toko yang lewat tempo saat ini.</div>';
       gambarPratinjauTempo();
     }).catch(gagal);
   }
@@ -2310,11 +2309,11 @@
     if (!toko) { toast('Pilih toko dulu.'); return; }
     if (!(hari > 0)) { toast('Isi jumlah hari (angka lebih dari 0).'); return; }
     if (!$('ptPass').value) { toast('Isi password perpanjangan tempo.'); return; }
-    konfirmasi('Perpanjang tempo', '<p>Perpanjang tempo <b>' + esc(toko) + '</b> <b>' + hari + ' hari</b> untuk semua invoice LOCKED-nya?</p>', 'Ya, perpanjang').then(function (ya) {
+    konfirmasi('Perpanjang tempo', '<p>Perpanjang tempo <b>' + esc(toko) + '</b> <b>' + hari + ' hari</b> untuk semua invoice yang lewat tempo?</p><p class="redup">Hari ditambahkan ke tanggal TEMPO lama tiap invoice.</p>', 'Ya, perpanjang').then(function (ya) {
       if (!ya) return;
       api('perpanjangTempo', { customer: toko, jumlahHari: hari, password: $('ptPass').value }, 'Memperpanjang tempo…').then(function (h) {
         $('ptPass').value = ''; $('ptHari').value = '';
-        bukaModal((S.latihan ? '🧪 (latihan) ' : '✅ ') + 'Tempo diperpanjang', '<div class="sukses">Tempo diperpanjang <b>' + h.jumlahHari + ' hari</b> untuk <b>' + h.jumlah + '</b> invoice LOCKED milik <b>' + esc(h.customer) + '</b>.' + (h.statusBaru ? ' Status toko sekarang: ' + lencanaStatus(h.statusBaru) : '') + '</div>' +
+        bukaModal((S.latihan ? '🧪 (latihan) ' : '✅ ') + 'Tempo diperpanjang', '<div class="sukses">Tempo diperpanjang <b>' + h.jumlahHari + ' hari</b> untuk <b>' + h.jumlah + '</b> invoice milik <b>' + esc(h.customer) + '</b>.' + (h.statusBaru ? ' Status toko sekarang: ' + lencanaStatus(h.statusBaru) : '') + '</div>' +
           tabel(['No Inv', 'Tempo lama', 'Tempo baru'], h.rows.map(function (r) { return { sel: [esc(r.noInv), esc(r.tempoLama), '<b>' + esc(r.tempoBaru) + '</b>'] }; })) +
           ((h.catatan || []).length ? '<div class="peringatan">' + esc(h.catatan.join(' · ')) + '</div>' : '') +
           '<div class="aksi-bawah"><button class="tombol utama" id="ptOk">OK</button></div>');

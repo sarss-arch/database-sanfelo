@@ -1212,13 +1212,20 @@ function aksiPerpanjangTempoPerCustomer_(ss, body) {
 
   const data = sh.getRange(2, 1, lastRow - 1, TEMPO_TOKO_COLS).getValues(); // A..E
   const updatedIdx = [];
+  // opsional (dari web admin): perpanjang invoice tertentu walau statusnya masih masa tenggang ("-N HARI")
+  const pilihInv = Array.isArray(body.noInvList) && body.noInvList.length
+    ? body.noInvList.map(function (x) { return String(x || '').trim(); }) : null;
 
   for (let i = 0; i < data.length; i++) {
     const rowCustomer = String(data[i][1] || '').trim();
     if (rowCustomer !== customer) continue;
 
-    const status = String(data[i][4] || '').trim().toUpperCase();
-    if (status !== 'LOCKED') continue;
+    if (pilihInv) {
+      if (pilihInv.indexOf(String(data[i][2] || '').trim()) === -1) continue;
+    } else {
+      const status = String(data[i][4] || '').trim().toUpperCase();
+      if (status !== 'LOCKED') continue;
+    }
 
     const tempoLama = data[i][3];
     if (!tempoLama) continue;
