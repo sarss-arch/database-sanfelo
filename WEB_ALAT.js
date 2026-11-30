@@ -254,7 +254,9 @@ function webTempoTokoDaftar_() {
     return {
       customer: c,
       status: inv.statusFinalCustomer_(m.customerInfo[c]),
-      invoice: (m.lockedPerToko[c] || []).map(function (x) {
+      // toko LOCKED -> invoice LOCKED; toko masa tenggang ("-N HARI") -> invoice yang lewat tempo
+      jenis: (m.lockedPerToko[c] || []).length ? 'LOCKED' : ((m.gracePerToko || {})[c] || []).length ? 'TENGGANG' : '',
+      invoice: ((m.lockedPerToko[c] || []).length ? m.lockedPerToko[c] : ((m.gracePerToko || {})[c] || [])).map(function (x) {
         const t = x.tempo instanceof Date ? x.tempo : new Date(x.tempo);
         return { noInv: x.noInv, tempo: webTgl_(x.tempo), tempoIso: isNaN(t.getTime()) ? '' : Utilities.formatDate(t, WEB_TZ, 'yyyy-MM-dd') };
       })
@@ -292,11 +294,18 @@ function webPerpanjangTempo_(a, admin) {
   // 1) status TEMPO TOKO di database disegarkan dulu (sama dengan yang terlihat di ringkasan
   //    inventory), karena gateway hanya memperpanjang baris yang kolom E-nya LOCKED
   inv.updateStatusPembelianAll_();
-  const sebelum = (inv.ringkasanTokoMentah_().lockedPerToko[customer] || []);
-  if (!sebelum.length) throw new Error('Toko "' + customer + '" tidak punya invoice LOCKED. Tidak ada tempo yang perlu diperpanjang.');
+  const ring = inv.ringkasanTokoMentah_();
+  let sebelum = (ring.lockedPerToko[customer] || []);
+  const payload = { customer: customer, jumlahHari: jumlahHari };
+  if (!sebelum.length) {
+    // belum LOCKED tapi sudah lewat tempo (masa tenggang "-N HARI"): invoice itu yang diperpanjang
+    sebelum = ((ring.gracePerToko || {})[customer] || []);
+    payload.noInvList = sebelum.map(function (x) { return x.noInv; });
+  }
+  if (!sebelum.length) throw new Error('Toko "' + customer + '" tidak punya invoice yang lewat tempo. Tidak ada tempo yang perlu diperpanjang.');
 
-  // 2) aksi gateway yang sama persis dengan inventory
-  const h = webGateway_('perpanjangTempoPerCustomer', { customer: customer, jumlahHari: jumlahHari });
+  // 2) aksi gateway yang sama dengan inventory (+ daftar invoice kalau toko masih masa tenggang)
+  const h = webGateway_('perpanjangTempoPerCustomer', payload);
 
   // 3) hitung ulang status (database kolom E) seperti inventory
   inv.updateStatusPembelianAll_();

@@ -1780,6 +1780,22 @@ function syncTempoToko() {
   syncTempoToko_(true);
 }
 
+// ⬅️ FIX (Nov 2026): TEMPO dihitung ulang dari tgl kirim + hari tempo setiap sync, jadi hasil
+// "Perpanjang tempo" (yang menambah tanggal TEMPO) dulu ikut tertimpa balik ke tempo awal.
+// Sekarang dipakai tanggal yang PALING AKHIR di antara hitungan baru & TEMPO yang tersimpan.
+function tempoTerakhir_(tempoHitung, tempoLama) {
+  const baca = function (v) {
+    if (!v) return null;
+    if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+    const m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const d = m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const a = baca(tempoHitung), b = baca(tempoLama);
+  if (a && b) return b.getTime() > a.getTime() ? b : a;
+  return a || b || tempoHitung || tempoLama || "";
+}
+
 function syncTempoToko_(showAlert) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const shPenjualan = ss.getSheetByName("PENJUALAN");
@@ -1916,7 +1932,7 @@ function syncTempoToko_(showAlert) {
       p.tglKirim,
       p.customer,
       noInv,
-      tempoDate || old[3] || "",
+      tempoTerakhir_(tempoDate, old[3]),
       old[4] || "UNLOCKED"
     ]);
   });
@@ -11076,6 +11092,7 @@ function handleHistoryPOKeluarQtyEdit_(row, qtyTerkirimBaru) {
     const customerOrder = [];
     const customerInfo = {};
     const lockedPerToko = {};
+    const gracePerToko = {}; // invoice lewat tempo tapi belum LOCKED ("-N HARI")
     for (let i = 0; i < dataTempo.length; i++) {
       const r = dataTempo[i];
       const customer = String(r[TEMPO_COL_CUSTOMER - 1] || "").trim();
@@ -11093,11 +11110,12 @@ function handleHistoryPOKeluarQtyEdit_(row, qtyTerkirimBaru) {
         (lockedPerToko[customer] = lockedPerToko[customer] || []).push({ noInv: noInv, tempo: r[TEMPO_COL_TEMPO - 1] });
       } else if (hasil.daysOver > 0) {
         customerInfo[customer].hasGrace = true;
+        (gracePerToko[customer] = gracePerToko[customer] || []).push({ noInv: noInv, tempo: r[TEMPO_COL_TEMPO - 1] });
         const sisaHari = TEMPO_GRACE_DAYS - hasil.daysOver;
         if (sisaHari < customerInfo[customer].minSisaHari) customerInfo[customer].minSisaHari = sisaHari;
       }
     }
-    return { customerOrder: customerOrder, customerInfo: customerInfo, lockedPerToko: lockedPerToko };
+    return { customerOrder: customerOrder, customerInfo: customerInfo, lockedPerToko: lockedPerToko, gracePerToko: gracePerToko };
   }
 
   WEB_INV_CACHE_ = {
