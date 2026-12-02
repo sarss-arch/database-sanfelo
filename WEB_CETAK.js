@@ -257,7 +257,7 @@ function webCetakPOKeluar_(inv, ss, poNo) {
   // sampai baris TOTAL QTY (dulu sampai baris terakhir sheet -> banyak halaman kosong)
   let akhir = 7 + items.length + 1;
   try { akhir = webBarisAkhirPOK_(sh, items.length); } catch (err) { Logger.log('Batas PO keluar: ' + err); }
-  return webEksporPdf_(ss, sh, akhir, 6, 'PO KELUAR - ' + webNomorPOCetak_(poNo), 'POK', 0.3);
+  return webEksporXlsx_(ss, sh, akhir, 6, 'PO KELUAR - ' + webNomorPOCetak_(poNo)); // PO keluar diunduh sebagai Excel
 }
 
 
