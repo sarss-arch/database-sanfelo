@@ -1109,7 +1109,7 @@
       const t = tabelNota(D.HISTORY_PO_KELUAR), r = t.rows[0] || [];
       const sup = t.rows.map(function (x) { return t.v(x, 'SUPPLIER'); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(', ');
       const noCetak = nomorPOCetak(isi.nomor);
-      const cetak = d.versi ? '' : tombolCetak('POK', isi.nomor, 'PDF PO keluar');
+      const cetak = d.versi ? '' : tombolCetak('POK', isi.nomor, 'Excel PO keluar');
       // sama dengan form PO_KELUAR di spreadsheet: nomor urut per toko, nama toko hanya di baris pertama tokonya
       let no = 0, tokoLalu = null;
       const baris = t.rows.map(function (x) {
@@ -2391,15 +2391,17 @@
   function unduhPdf(nama, b64) {
     const bin = atob(b64), arr = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+    const tipe = /\.xlsx$/i.test(nama) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
+    const url = URL.createObjectURL(new Blob([arr], { type: tipe }));
     const a = document.createElement('a'); a.href = url; a.download = nama; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
   function cetakPdf(jenis, nomor, tandai, alasan) {
-    return api('cetak', { jenis: jenis, nomor: nomor, tandaiCetak: !!tandai, alasan: alasan || '' }, 'Membuat PDF dari template inventory…').then(function (h) {
+    return api('cetak', { jenis: jenis, nomor: nomor, tandaiCetak: !!tandai, alasan: alasan || '' }, jenis === 'POK' ? 'Membuat file Excel dari template inventory…' : 'Membuat PDF dari template inventory…').then(function (h) {
       unduhPdf(h.nama, h.pdf);
+      const excel = /\.xlsx$/i.test(h.nama);
       bukaModal('🖨️ ' + h.nama, (h.tercetak ? '<div class="' + (S.latihan ? 'peringatan' : 'sukses') + '">' + esc(h.tercetak) + '</div>' : '') +
-        '<p>PDF sudah diunduh ke komputer ini (folder Unduhan / Downloads). Buka file-nya lalu print. File tidak disimpan di Google Drive.</p>' +
+        '<p>' + (excel ? 'File Excel' : 'PDF') + ' sudah diunduh ke komputer ini (folder Unduhan / Downloads). Buka file-nya' + (excel ? ' di Excel.' : ' lalu print.') + ' File tidak disimpan di Google Drive.</p>' +
         '<div class="aksi-bawah"><button class="tombol" id="cUnduhLagi" type="button">⬇️ Unduh lagi</button><button class="tombol utama" id="cTutupPdf" type="button">Selesai</button></div>');
       $('cUnduhLagi').onclick = function () { unduhPdf(h.nama, h.pdf); };
       $('cTutupPdf').onclick = tutupModal;
