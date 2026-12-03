@@ -1164,7 +1164,7 @@
     const t = tabelNota(d.isi.data.TRANSAKSI), pj = tabelNota(d.isi.data.PENJUALAN), r = t.rows[0] || [], p = pj.rows[0];
     const noInv = t.v(r, 'NO INV'); if (!noInv) return '';
     const lunas = p && String(pj.v(p, 'STATUS')).toUpperCase() === 'LUNAS';
-    return '<button class="tombol" type="button" data-ganti-cust="' + esc(noInv) + '">👤 Ganti customer</button>' + (lunas ? '' : '<button class="tombol" type="button" data-inv-bayar="' + esc(noInv) + '">Catat pembayaran</button>');
+    return '<button class="tombol" type="button" data-ganti-cust="' + esc(noInv) + '">👤 Ganti customer</button>' + '<button class="tombol" type="button" data-inv-bayar="' + esc(noInv) + '">' + (lunas ? '💰 Riwayat pembayaran' : 'Catat pembayaran') + '</button>';
   }
   function namaVersi(v) { return v === 1 ? 'Asli' : 'Revisi ' + (v - 1); }
   function gambarRiwayat(d) {
@@ -1277,7 +1277,7 @@
     piutang: { jenis: 'PIUTANG', judul: 'Piutang / Penjualan', sumber: ['PENJUALAN'], kolom: ['No Invoice', 'Tgl kirim', 'Customer', 'Method', 'Total', 'Sisa', 'Status'], uang: true, sisa: true, statusAwal: 'BELUM LUNAS',
       aksi: function (d) {
         return '<span class="aksi-ikon"><button class="tombol-mata" type="button" title="Lihat invoice" data-inv="' + esc(d.nomor) + '">' + IKON_LIHAT + '</button>' +
-          (d.sisa > 0 ? '<button class="tombol kecil utama" type="button" data-inv-bayar="' + esc(d.nomor) + '">Bayar</button>' : '') + '</span>';
+          (d.sisa > 0 ? '<button class="tombol kecil utama" type="button" data-inv-bayar="' + esc(d.nomor) + '">Bayar</button>' : '<button class="tombol kecil" type="button" data-inv-bayar="' + esc(d.nomor) + '" title="Lihat / ubah riwayat pembayaran">Riwayat</button>') + '</span>';
       },
       susun: function (D) {
         return D.PENJUALAN.filter(function (r) { return String(r.v('NO INV')).trim(); }).map(function (r) {
