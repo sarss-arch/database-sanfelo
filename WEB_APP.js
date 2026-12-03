@@ -713,11 +713,16 @@ function webProsesPembayaran_(a, admin) {
 /* ---------------- ubah tanggal / keterangan adjustment riwayat pembayaran ----------------
    Lewat aksi gateway "ubahRiwayatPembayaran" (GatewayEditPembayaran.js di project ini).
    Nominal, metode, sisa & status tidak berubah. Dicatat di LOG_EDIT_PEMBAYARAN + LOG_WEB. */
+function webRp_(n) { return 'Rp' + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
 function webUbahRiwayatBayar_(a, admin) {
   const noInvoice = String(a.noInvoice || '').trim().toUpperCase();
+  const adaNominal = a.jumlahBaru !== undefined && a.jumlahBaru !== null && String(a.jumlahBaru).trim() !== '';
+  if (adaNominal && admin !== 'ADMIN') return { success: false, message: 'Ubah nominal pembayaran hanya bisa dilakukan akun ADMIN.' };
   let h;
   try {
     h = webGateway_('ubahRiwayatPembayaran', {
+      jumlahBaru: adaNominal ? Number(a.jumlahBaru) : '', ubahNominal: adaNominal && admin === 'ADMIN',
       noInvoice: noInvoice, urutan: Number(a.urutan), noPost: String(a.noPost || ''),
       tanggalLama: String(a.tanggalLama || ''), jumlahLama: Number(a.jumlahLama) || 0,
       tglBaru: String(a.tglBaru || ''), keteranganBaru: String(a.keteranganBaru || ''),
@@ -730,10 +735,18 @@ function webUbahRiwayatBayar_(a, admin) {
     }
     return { success: false, message: pesan };
   }
+  webSegarkanSalinanInventory_(['PENJUALAN']); // salinan PENJUALAN di inventory langsung ikut
   webCatatLog_(admin, 'UBAH RIWAYAT BAYAR', noInvoice + ' | ' + h.lama + ' -> ' + h.baru + ' | alasan: ' + String(a.alasan || ''));
   const d = webCariDataInvoice_(noInvoice);
   d.success = true;
   d.pesan = 'Riwayat ' + (h.noPost || '') + ' diubah menjadi: ' + h.baru;
+  const n = h.nominal;
+  if (n) {
+    d.pesan += '. Sisa bayar ' + webRp_(n.sisaLama) + ' → ' + (n.sisaBaru < 0 ? 'LEBIH ' + webRp_(-n.sisaBaru) : webRp_(n.sisaBaru)) + ', status ' + (n.statusLama || '-') + ' → ' + n.statusBaru + '.';
+    if (n.statusLama === 'LUNAS' && n.statusBaru !== 'LUNAS') d.pesan += ' Invoice tidak lunas lagi: status DONE di TRANSAKSI tidak diubah otomatis, ubah lewat Alat & Perbaikan › Ubah status SJ kalau perlu.';
+    if (n.statusLama !== 'LUNAS' && n.statusBaru === 'LUNAS') d.pesan += ' Invoice sekarang LUNAS: tandai DONE lewat Alat & Perbaikan › Ubah status SJ kalau perlu.';
+    d.pesan += ' Kalau transfer ini juga dicatat di Buku Bank, koreksi juga nominal di sana.';
+  }
   return d;
 }
 

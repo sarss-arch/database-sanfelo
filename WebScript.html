@@ -501,8 +501,12 @@
       '</div><div class="form-grid">' +
       '<label>Tanggal bayar yang benar<input type="date" id="uTgl" value="' + esc(tglTeksKeIso(r.tanggal)) + '"></label>' +
       (adj && KET_ADJ_PIUTANG ? '<label>Keterangan adjustment<input id="uKet" maxlength="60" value="' + esc(r.keterangan || '') + '" placeholder="mis. pembulatan, biaya admin"></label>' : '') +
+      (S.nama === 'ADMIN' ? '<label>Nominal yang benar (khusus ADMIN)<input id="uNominal" inputmode="numeric" value="' + Math.round(r.jumlah).toLocaleString('id-ID') + '"></label>' : '') +
       '<label class="penuh">Alasan diubah (wajib)<input id="uAlasan" maxlength="100" placeholder="mis. salah klik bulan / lupa isi keterangan"></label>' +
-      '</div><p class="kecil" style="color:#7a6a5a;font-size:12px">Hanya tanggal' + (adj && KET_ADJ_PIUTANG ? ' dan keterangan' : '') + ' yang bisa diubah. Nominal, metode, sisa & status tidak berubah. Perubahan tercatat di sheet LOG_EDIT_PEMBAYARAN.</p>' +
+      '</div><p class="kecil" style="color:#7a6a5a;font-size:12px">' + (S.nama === 'ADMIN'
+        ? 'Tanggal' + (adj && KET_ADJ_PIUTANG ? ', keterangan' : '') + ' dan nominal bisa diubah. Kalau nominal diubah, sisa bayar & status LUNAS/CICIL dihitung ulang otomatis. Metode & No Post tetap.'
+        : 'Hanya tanggal' + (adj && KET_ADJ_PIUTANG ? ' dan keterangan' : '') + ' yang bisa diubah. Nominal hanya bisa diubah akun ADMIN. Metode, sisa & status tidak berubah.') +
+        ' Perubahan tercatat di sheet LOG_EDIT_PEMBAYARAN.</p>' +
       '<div id="uPesan"></div><div class="aksi-bawah"><button class="tombol" id="uBatal">Kembali</button><button class="tombol utama" id="uSimpan">Simpan perubahan</button></div>';
     bukaModal('✏️ Ubah riwayat ' + d.noInvoice, html);
     $('uBatal').onclick = function () { tampilPembayaran(d); };
@@ -513,7 +517,10 @@
       const ket = $('uKet') ? $('uKet').value.trim() : '';
       const ketBerubah = !!$('uKet') && ket !== (r.keterangan || '');
       const alasan = $('uAlasan').value.trim();
-      if (!tglBerubah && !ketBerubah) return salah('Belum ada yang diubah.');
+      const nominal = $('uNominal') ? Number($('uNominal').value.replace(/[^0-9]/g, '')) : Math.round(r.jumlah);
+      const nominalBerubah = !!$('uNominal') && nominal !== Math.round(r.jumlah);
+      if (nominalBerubah && !(nominal > 0)) return salah('Nominal yang benar harus lebih dari 0.');
+      if (!tglBerubah && !ketBerubah && !nominalBerubah) return salah('Belum ada yang diubah.');
       let peringatan = [];
       if (tglBerubah) {
         const c = cekTanggalBayar(tgl);
@@ -525,13 +532,14 @@
       const ringkas = '<p>Ubah riwayat <b>' + esc(r.noPost || ('ke-' + (i + 1))) + '</b> invoice <b>' + esc(d.noInvoice) + '</b>:</p><ul>' +
         (tglBerubah ? '<li>Tanggal: ' + esc(r.tanggal) + ' → <b>' + esc(tglPanjang(tglIsoKeDate(tgl))) + '</b></li>' : '') +
         (ketBerubah ? '<li>Keterangan: ' + esc(r.keterangan || '(kosong)') + ' → <b>' + esc(ket) + '</b></li>' : '') +
+        (nominalBerubah ? '<li>Nominal: ' + rp(r.jumlah) + ' → <b>' + rp(nominal) + '</b> (sisa bayar & status dihitung ulang)</li>' : '') +
         '<li>Alasan: ' + esc(alasan) + '</li></ul>' +
         peringatan.map(function (t) { return '<div class="peringatan">⚠️ ' + esc(t) + '</div>'; }).join('');
       konfirmasi('Konfirmasi ubah riwayat', ringkas, 'Ya, ubah').then(function (ya) {
         if (!ya) { bukaUbahRiwayat(d, i); return; }
         api('ubahRiwayatBayar', {
           noInvoice: d.noInvoice, urutan: i, noPost: r.noPost || '', tanggalLama: r.tanggal, jumlahLama: r.jumlah,
-          tglBaru: tglBerubah ? tgl : '', keteranganBaru: ketBerubah ? ket : '', alasan: alasan
+          tglBaru: tglBerubah ? tgl : '', keteranganBaru: ketBerubah ? ket : '', alasan: alasan, jumlahBaru: nominalBerubah ? nominal : ''
         }, 'Menyimpan perubahan…').then(function (h) {
           if (!h.success) { tampilPembayaran(d, '<div class="gagal">' + esc(h.message) + '</div>'); return; }
           tampilPembayaran(h, '<div class="sukses">' + esc(h.pesan || 'Riwayat pembayaran diubah.') + '</div>');

@@ -3,7 +3,8 @@
    ------------------------------------------------------
    Aksi gateway "ubahRiwayatPembayaran": ubah TANGGAL dan/atau KETERANGAN
    ADJUSTMENT satu riwayat pembayaran invoice di PENJUALAN.
-   Nominal, metode, No Post, SISA BAYAR dan STATUS TIDAK berubah.
+   Nominal, metode, No Post, SISA BAYAR dan STATUS TIDAK berubah -- KECUALI web admin (akun ADMIN)
+   mengubah NOMINAL (p.ubahNominal): SISA BAYAR & STATUS dihitung ulang dari selisihnya.
    Semua perubahan dicatat di sheet LOG_EDIT_PEMBAYARAN.
 
    PASANG (sekali):
@@ -20,7 +21,7 @@
 function aksiUbahRiwayatPembayaran_(ss, body) {
   // gateway sudah memegang LockService (prosesRequestGateway_) -> sudahTerkunci = true
   const h = ubahRiwayatPembayaranSS_(ss, body, body.oleh || 'INVENTORY', true);
-  return { ok: true, noInvoice: h.noInvoice, noPost: h.noPost, lama: h.lama, baru: h.baru };
+  return { ok: true, noInvoice: h.noInvoice, noPost: h.noPost, lama: h.lama, baru: h.baru, nominal: h.nominal || null };
 }
 
 const EDIT_BAYAR_LOG_SHEET_ = 'LOG_EDIT_PEMBAYARAN';
@@ -28,6 +29,22 @@ const EDIT_BAYAR_KOL_NOINV_ = 3;       // C
 const EDIT_BAYAR_KOL_CICILAN_ = 10;    // J
 const EDIT_BAYAR_KET_MIN_ = 3;
 const EDIT_BAYAR_KET_MAX_ = 60;
+const EDIT_BAYAR_KOL_STATUS_ = 6;      // F
+const EDIT_BAYAR_KOL_SISA_ = 7;        // G
+const EDIT_BAYAR_WARNA_LUNAS_ = '#d9ead3';
+const EDIT_BAYAR_WARNA_LEBIH_ = '#cfe2f3';
+
+function rupiahEdit_(n) { return 'Rp' + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
+function teksSisaEdit_(n) { return n < 0 ? 'LEBIH ' + rupiahEdit_(-n) : rupiahEdit_(n); }
+
+// isi kolom SISA BAYAR -> angka (LEBIH RpX -> -X)
+function sisaDariSelEdit_(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v || '').trim();
+  const angka = Number(s.replace(/[^0-9]/g, '')) || 0;
+  return s.toUpperCase().indexOf('LEBIH') === 0 ? -angka : angka;
+}
 
 // "POST-115 - 31/08/2026 - Rp1.997.500 - METODE" -> bagian-bagiannya (format lama tanpa POST juga)
 function pecahSelBayarEdit_(teks) {
@@ -117,19 +134,45 @@ function ubahRiwayatPembayaranSS_(ss, p, oleh, sudahTerkunci) {
       if (ket.length < EDIT_BAYAR_KET_MIN_) throw new Error('Keterangan adjustment minimal ' + EDIT_BAYAR_KET_MIN_ + ' huruf, contoh: pembulatan, biaya admin, sparepart.');
       metodeTeks = 'ADJUSTMENT (' + ket + ')';
     }
-    const baru = (t.noPost ? t.noPost + ' - ' : '') + (tglBaru || t.tanggal) + ' - ' + t.jumlahTeks + ' - ' + metodeTeks;
+    // ⬅️ BARU (Des 2026): ubah NOMINAL (hanya kalau pemanggil mengizinkan: web, akun ADMIN).
+    // SISA BAYAR & STATUS dihitung ulang dari selisih nominal lama - baru.
+    let jumlahTeks = t.jumlahTeks, nominal = null;
+    if (p.ubahNominal === true && p.jumlahBaru !== undefined && p.jumlahBaru !== null && String(p.jumlahBaru).trim() !== '') {
+      const jb = Number(p.jumlahBaru);
+      if (!(jb > 0) || Math.round(jb) !== jb) throw new Error('Nominal yang benar harus angka bulat lebih dari 0.');
+      if (jb !== Math.round(t.jumlah)) {
+        const statusLama = String(sh.getRange(row, EDIT_BAYAR_KOL_STATUS_).getValue() || '').trim().toUpperCase();
+        const sisaLama = sisaDariSelEdit_(sh.getRange(row, EDIT_BAYAR_KOL_SISA_).getValue());
+        const sisaBaru = sisaLama + (Math.round(t.jumlah) - jb);
+        nominal = { lama: Math.round(t.jumlah), baru: jb, sisaLama: sisaLama, sisaBaru: sisaBaru, statusLama: statusLama, statusBaru: sisaBaru <= 0 ? 'LUNAS' : 'CICIL' };
+        jumlahTeks = rupiahEdit_(jb);
+      }
+    }
+    const baru = (t.noPost ? t.noPost + ' - ' : '') + (tglBaru || t.tanggal) + ' - ' + jumlahTeks + ' - ' + metodeTeks;
     if (baru === t.teks) throw new Error('Tidak ada yang berubah.');
 
     sh.getRange(row, t.kolom).setValue(baru);
+    if (nominal) {
+      const sisaSel = sh.getRange(row, EDIT_BAYAR_KOL_SISA_);
+      if (nominal.sisaBaru < 0) sisaSel.setValue('LEBIH ' + rupiahEdit_(-nominal.sisaBaru));
+      else sisaSel.setValue(nominal.sisaBaru).setNumberFormat('#,##0');
+      sh.getRange(row, EDIT_BAYAR_KOL_STATUS_).setValue(nominal.statusBaru);
+      const lebarBaris = Math.max(sh.getLastColumn(), t.kolom);
+      if (nominal.statusBaru === 'LUNAS') sh.getRange(row, 1, 1, lebarBaris).setBackground(EDIT_BAYAR_WARNA_LUNAS_);
+      else if (nominal.statusLama === 'LUNAS') sh.getRange(row, 1, 1, lebarBaris).setBackground(null);
+      if (nominal.sisaBaru < 0) sisaSel.setBackground(EDIT_BAYAR_WARNA_LEBIH_);
+    }
     let log = ss.getSheetByName(EDIT_BAYAR_LOG_SHEET_);
     if (!log) {
       log = ss.insertSheet(EDIT_BAYAR_LOG_SHEET_);
       log.getRange(1, 1, 1, 7).setValues([['WAKTU', 'NO INV', 'NO POST', 'ISI LAMA', 'ISI BARU', 'ALASAN', 'OLEH']]).setFontWeight('bold');
       log.setFrozenRows(1);
     }
-    log.appendRow([new Date(), noInvoice, t.noPost, t.teks, baru, alasan, String(oleh || '')]);
+    log.appendRow([new Date(), noInvoice, t.noPost, t.teks, baru,
+      alasan + (nominal ? ' | sisa ' + teksSisaEdit_(nominal.sisaLama) + ' -> ' + teksSisaEdit_(nominal.sisaBaru) + ', status ' + (nominal.statusLama || '-') + ' -> ' + nominal.statusBaru : ''),
+      String(oleh || '')]);
     SpreadsheetApp.flush();
-    return { ok: true, noInvoice: noInvoice, noPost: t.noPost, lama: t.teks, baru: baru };
+    return { ok: true, noInvoice: noInvoice, noPost: t.noPost, lama: t.teks, baru: baru, nominal: nominal };
   } finally {
     if (lock) lock.releaseLock();
   }
