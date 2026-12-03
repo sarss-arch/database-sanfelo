@@ -2243,11 +2243,19 @@
   $('pokBaris').addEventListener('change', function (e) { const t = e.target; if (t.dataset.i === undefined) return; POK.baris[Number(t.dataset.i)][t.dataset.p] = t.dataset.p === 'jumlah' ? angkaInput(t.value) : t.value; gambarPOK(); });
   $('pokBaris').addEventListener('click', function (e) { const t = e.target.closest('[data-hapus-pok]'); if (!t) return; POK.baris.splice(Number(t.dataset.hapusPok), 1); gambarPOK(); });
   // pilih tanggal / bulan / ketik nomor langsung memuat (tanpa tombol)
-  $('pokTgl').addEventListener('change', function () { if (this.value) $('pokMuat').click(); });
+  // tunggu tanggal selesai diketik (tahun lengkap); saat mengetik tahun, browser sempat mengirim 0002, 0020, 0202...
+  $('pokTgl').addEventListener('change', function () {
+    clearTimeout(this._t); const v = this.value;
+    if (/^(20|21)\d\d-\d\d-\d\d$/.test(v)) this._t = setTimeout(function () { $('pokMuat').click(); }, 400);
+  });
   $('susBulan').addEventListener('change', function () { if (this.value) $('susCari').click(); });
   $('usNoSJ').addEventListener('input', function () { clearTimeout(this._t); const v = this.value.trim(); if (/^SJ-.+-\d{3}$/i.test(v)) this._t = setTimeout(function () { $('usCari').click(); }, 300); });
   $('pokMuat').onclick = function () {
-    api('poKeluarMuat', { tgl: $('pokTgl').value }, 'Memuat PO keluar…').then(function (d) {
+    const tglMinta = $('pokTgl').value;
+    if (!/^(20|21)\d\d-\d\d-\d\d$/.test(tglMinta)) { toast('Isi tanggal PO keluar dengan lengkap (tahun 4 angka).'); return; }
+    POK.minta = tglMinta;
+    api('poKeluarMuat', { tgl: tglMinta }, 'Memuat PO keluar…').then(function (d) {
+      if (POK.minta !== tglMinta || $('pokTgl').value !== tglMinta) return; // jawaban lama (tanggal sudah diganti) diabaikan
       POK.poNo = d.poNo; POK.baris = d.items.map(function (x) { return { toko: x.toko, barang: x.barang, jumlah: x.jumlah, keterangan: x.keterangan, nilaiF: x.nilaiF }; });
       $('pokNomor').textContent = 'No PO ' + d.poNo + (d.items.length ? ' (sudah ada ' + d.items.length + ' barang)' : ' (baru)');
       $('pokInfo').innerHTML = d.formInventory === d.poNo ? '<div class="peringatan">PO ' + esc(d.poNo) + ' sedang terbuka di form PO_KELUAR spreadsheet. Selesaikan di sana dulu (🆕 PO Keluar Baru) supaya tidak saling timpa.</div>' : '';

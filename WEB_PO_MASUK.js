@@ -205,6 +205,8 @@ function webHapusCustomer_(a, admin) {
 function webTanggalDariInput_(s) {
   const p = String(s || '').split('-');
   if (p.length !== 3) return '';
+  // tahun yang belum selesai diketik di kolom tanggal (mis. 0202) ditolak -> tidak menghasilkan nomor PO tahun 0202
+  if (!(Number(p[0]) >= 2000 && Number(p[0]) <= 2100)) return '';
   return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
 }
 
