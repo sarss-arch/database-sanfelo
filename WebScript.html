@@ -1662,17 +1662,18 @@
     const lanjut = function () {
       api('bukaPO', { poNo: no }, 'Membuka PO ' + no + '…').then(function (p) {
         resetPO();
-        PO.edit = { poNo: p.poNo, sidik: p.sidik, pakaiPriceList: false };
+        const terkirim = p.items.filter(function (it) { return it.qtyDone > 0; });
+        PO.edit = { poNo: p.poNo, sidik: p.sidik, pakaiPriceList: false, terkirim: terkirim };
         $('poCustomer').value = p.customer; $('poTgl').value = p.tglPO; $('poTgl').dataset.def = ''; $('poTglKirim').value = p.tglKirim || '';
         if ([].some.call($('poMethod').options, function (o) { return o.value === p.method; })) $('poMethod').value = p.method;
         $('poDiskon').value = p.diskon || '';
         PO.baris = p.items.map(function (it) { return { kode: it.kode, qty: it.qty, hargaSatuan: it.hargaSatuan, statusLama: it.status }; });
         const adaHargaLama = p.items.some(function (it) { return it.hargaSatuan !== ''; });
-        const terkirim = p.items.filter(function (it) { return it.qtyDone > 0; });
         $('poNomorBaris').classList.add('tersembunyi');
         $('poSimpan').textContent = 'Simpan perubahan PO';
         $('poModeEdit').innerHTML = '<div class="peringatan">✏️ Mengubah PO <b>' + esc(p.poNo) + '</b> (nomor PO tetap). ' +
-          (terkirim.length ? 'Barang yang sudah dikirim tidak bisa dihapus dan qty-nya tidak boleh di bawah yang sudah dikirim. ' : '') +
+          (terkirim.length ? '<br><b>Sudah dikirim:</b> ' + terkirim.map(function (it) { return esc(it.kode + ' ' + (it.nama || '')) + ' (' + esc(it.status) + ')'; }).join(', ') +
+            '. Barang ini tidak bisa dihapus dan qty-nya tidak boleh di bawah yang sudah dikirim. <b>Mau mengganti barang yang sudah dikirim?</b> Ubah Surat Jalan-nya dulu, baru ubah PO ini.' : '') +
           '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px">' +
           (adaHargaLama ? '<label style="display:flex;flex-direction:row;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="poPakaiPriceList" style="width:auto;margin:0">Pakai harga price list terbaru (bukan harga PO lama)</label>' : '') +
           '<button class="tombol kecil" id="poBatalEdit" type="button" style="margin-left:auto">Batal ubah</button></div></div>';
@@ -1684,11 +1685,20 @@
     if (!PO.master) { api('masterPO', {}, 'Memuat customer & barang…').then(function () { muatPO(); lanjut(); }).catch(gagal); return; }
     lanjut();
   }
+  // barang yang sudah dikirim tapi dihapus dari form: tidak akan terhapus (server mempertahankannya)
+  function peringatanTerkirimDihapus(e) {
+    const ada = {}; PO.baris.forEach(function (b) { ada[String(b.kode || '').trim().toUpperCase()] = true; });
+    const hilang = (e.terkirim || []).filter(function (it) { return !ada[String(it.kode).toUpperCase()]; });
+    if (!hilang.length) return '';
+    return '<div class="peringatan"><b>' + hilang.map(function (it) { return esc(it.kode + ' ' + (it.nama || '')); }).join(', ') + '</b> sudah dikirim (' +
+      hilang.map(function (it) { return esc(it.status); }).join(', ') + '), jadi <b>TIDAK akan terhapus</b> dan tetap ada di PO.<br>' +
+      'Kalau mau mengganti barang ini: pilih Batal, ubah Surat Jalan-nya dulu (ganti barangnya di SJ), lalu ubah PO ini lagi.</div>';
+  }
   function simpanUbahPO(d) {
     const e = PO.edit;
     konfirmasi('Simpan perubahan PO ' + e.poNo, '<p><b>' + esc(d.customer) + '</b> · PO ' + esc(tglTampil(d.tglPO)) + (d.tglKirim ? ' · kirim ' + esc(tglTampil(d.tglKirim)) : '') + ' · ' + esc(d.method) + (d.diskon ? ' · ' + esc(d.diskon) : '') + '</p>' +
       tabel(['Kode', 'Barang', 'Qty', 'Status', 'Total'], PO.hasil.baris.map(function (b) { return { sel: [esc(b.kode), esc(b.nama), b.qty, lencanaStatus(b.status), rp(b.total)] }; }), [2, 4]) +
-      '<p style="text-align:right"><b>Total ' + rp(PO.hasil.total) + '</b></p>', 'Ya, simpan perubahan').then(function (ya) {
+      '<p style="text-align:right"><b>Total ' + rp(PO.hasil.total) + '</b></p>' + peringatanTerkirimDihapus(e), 'Ya, simpan perubahan').then(function (ya) {
       if (!ya) return;
       api('ubahPO', Object.assign({}, d, { poNo: e.poNo, sidik: e.sidik }), 'Menyimpan perubahan PO…').then(function (h) {
         bukaModal('✅ PO diubah', '<div class="sukses">PO <b>' + esc(h.poNo) + '</b> diperbarui (' + h.barisDitulis + ' barang, total ' + rp(h.total) + ').</div>' +

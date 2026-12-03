@@ -80,7 +80,7 @@ function webBukaPO_(a) {
     const satuan = l.qty > 0 && !isNaN(harga) ? harga / l.qty : null;
     const beda = satuan !== null && hargaList[l.kode] !== undefined && Math.abs(satuan - hargaList[l.kode]) >= 1;
     return {
-      line: l.line, kode: l.kode, qty: l.qty, status: l.status, qtyDone: webQtyDonePO_(l.status, l.qty),
+      line: l.line, kode: l.kode, nama: String(l.nilai[WEB_HPO_.NAMA] || '').trim(), qty: l.qty, status: l.status, qtyDone: webQtyDonePO_(l.status, l.qty),
       hargaSatuan: beda ? satuan : '', hargaList: hargaList[l.kode] === undefined ? '' : hargaList[l.kode]
     };
   });
@@ -207,7 +207,9 @@ function webUbahPOMasuk_(a, admin) {
 
   const pesan = [];
   if (susun.dipertahankan.length) {
-    pesan.push('Barang yang sudah dikirim tetap ada di PO: ' + susun.dipertahankan.map(function (l) { return l.kode + ' (' + l.status + ')'; }).join(', ') + '.');
+    pesan.push('Barang ini SUDAH DIKIRIM, jadi TIDAK ikut dihapus dan tetap ada di PO: ' +
+      susun.dipertahankan.map(function (l) { return l.kode + ' ' + String(l.nilai[WEB_HPO_.NAMA] || '').trim() + ' (' + l.status + ')'; }).join(', ') + '. ' +
+      'Kalau barang ini mau diganti: ubah Surat Jalan-nya dulu (ganti barangnya di SJ), lalu ubah PO ini lagi untuk menghapusnya.');
   }
   webCatatLog_(admin, 'UBAH PO MASUK', poNo + ' | ' + customer + ' | lama: ' + ringkasLama + ' | baru: ' +
     susun.rows.map(function (r) { return r[WEB_HPO_.KODE] + ' x' + r[WEB_HPO_.QTY]; }).join(', ') + ' | total ' + Math.round(hitung.total));
