@@ -164,6 +164,7 @@ function webPOKeluarSimpan_(a, admin) {
   });
   // sama dengan simpanHistoryPOKeluar_ (dipanggil 🆕 PO Keluar Baru)
   webGateway_('syncPoKeluar', { poNo: poNo, tgl: Utilities.formatDate(tgl, 'Asia/Jakarta', 'yyyy-MM-dd'), items: items });
+  webSegarkanSalinanInventory_(['HISTORY_PO_KELUAR']);
   const catatan = [];
   try { inv.hitungUlangQtyTerkirimPOKeluar_(false); } catch (err) { catatan.push('Hitung ulang QTY TERKIRIM gagal: ' + err.message); }
   webCatatLog_(admin, 'PO KELUAR', poNo + ' | ' + items.length + ' barang');

@@ -277,6 +277,7 @@ function webSimpanPOMasuk_(a, admin) {
       b.status, b.harga, b.total, timestamp, b.line, '', method];
   });
   const hasil = webGateway_('syncPoMasuk', { jenis: 'MASUK', poNo: poNo, rows: rows });
+  webSegarkanSalinanInventory_(['HISTORY_PO_MASUK']);
   webCatatLog_(admin, 'PO MASUK', poNo + ' | ' + customer + ' | ' + rows.length + ' barang | ' + Math.round(hitung.total));
   return { poNo: poNo, barisDitulis: hasil.baris_ditulis, total: hitung.total, baris: hitung.baris };
 }
@@ -309,5 +310,6 @@ function webTulisUbahPO_(poNo, susunFn) {
   } finally {
     WEB_LOCK_DIPEGANG_ = false;
     lock.releaseLock();
+    webSegarkanSalinanInventory_(['HISTORY_PO_MASUK']); // inventory langsung melihat isi PO yang baru
   }
 }

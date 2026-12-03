@@ -248,6 +248,26 @@ function webInventorySS_() {
   if (!WEB_INV_SS_) WEB_INV_SS_ = SpreadsheetApp.openById(INVENTORY_SS_ID_);
   return WEB_INV_SS_;
 }
+// Salinan (IMPORTRANGE) di inventory_SANFELO dipaksa ikut ter-update setelah web menulis ke database,
+// supaya menu inventory (mis. 📂 Buka Draft) tidak menampilkan isi lama. Sama dengan refreshSalinan_
+// inventory: rumus IMPORTRANGE yang sama ditulis ulang. Tidak fatal kalau gagal.
+function webSegarkanSalinanInventory_(namaList) {
+  if (WEB_LATIHAN_) return;
+  try {
+    const ss = webInventorySS_();
+    (namaList || []).forEach(function (nama) {
+      const sh = ss.getSheetByName(nama);
+      if (!sh) return;
+      ['A1', 'A2'].forEach(function (a1) {
+        const c = sh.getRange(a1), f = c.getFormula();
+        if (f && f.toUpperCase().indexOf('IMPORTRANGE') !== -1) c.setFormula(f);
+      });
+    });
+  } catch (err) {
+    Logger.log('Salinan inventory belum ter-update: ' + err);
+  }
+}
+
 // nilai sel di form inventory (dipakai supaya nomor yang sedang tampil di form inventory tidak dipakai web)
 function webNilaiFormInventory_(sheet, a1) {
   try {
