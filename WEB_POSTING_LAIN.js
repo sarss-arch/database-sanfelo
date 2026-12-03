@@ -198,7 +198,7 @@ function webSimpanBiaya_(a, admin) {
   // fungsi popup Biaya Tambah inventory (validasi, kunci, EKSPEDISI + PENJUALAN H/I)
   const h = webInv_().simpanBiayaTambahan(a);
   if (h && h.success) {
-    webCatatLog_(admin, 'BIAYA TAMBAH', String(a.referensi) + ' | ' + a.jenisBiaya + ' | ' + a.namaEkspedisi + ' | ' + a.qty + ' x ' + a.harga);
+    webCatatLog_(admin, 'BIAYA TAMBAH', String(a.referensi) + ' | ' + a.jenisBiaya + ' | ' + a.namaEkspedisi + ' | ' + a.qty + ' ' + String(a.satuan || '') + ' | jumlah ' + a.harga);
   }
   return h;
 }

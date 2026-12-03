@@ -2010,12 +2010,24 @@
       $('bInfo').innerHTML = 'Biaya tercatat sekarang: ekspedisi ' + rp(h.ekspedisi) + ' · palet ' + rp(h.palet);
     }).catch(gagal);
   };
-  function totalBiaya() { const t = angkaInput($('bQty').value) * angkaInput($('bHarga').value); $('bTotal').textContent = 'Jumlah ' + rp(t); return t; }
+  // Di sheet EKSPEDISI (inventory SL & SANFELO) kolom HARGA = JUMLAH baris itu (masuk utuh ke PENJUALAN
+  // & invoice palet). Mode "total": yang diketik = jumlah tagihan (mis. 17 koli Rp1.000.000, tanpa dibagi);
+  // mode "satuan": jumlah = harga per satuan x qty. Yang dikirim selalu jumlahnya.
+  function totalBiaya() {
+    const perSatuan = $('bModeHarga').value === 'satuan';
+    const t = perSatuan ? angkaInput($('bQty').value) * angkaInput($('bHarga').value) : angkaInput($('bHarga').value);
+    $('bTotal').textContent = 'Jumlah ' + rp(t);
+    return t;
+  }
+  $('bModeHarga').addEventListener('change', function () {
+    $('bLabelHarga').textContent = this.value === 'satuan' ? 'Harga per satuan (Rp)' : 'Total biaya (Rp)';
+    totalBiaya();
+  });
   ['bQty', 'bHarga'].forEach(function (id) { $(id).addEventListener('input', totalBiaya); });
   $('bSimpan').onclick = function () {
     const d = { noInvoice: $('bNoInv').value, referensi: $('bRef').value.trim().toUpperCase(), namaEkspedisi: $('bEksp').value, tanggal: $('bTgl').value, namaToko: $('bToko').value, alamat: $('bAlamat').value,
-      barang: $('bBarang').value, qty: angkaInput($('bQty').value), satuan: $('bSat').value, ketBrg: $('bKet').value, harga: angkaInput($('bHarga').value), method: $('bMethod').value, jenisBiaya: $('bJenis').value };
-    konfirmasi('Simpan biaya ' + d.jenisBiaya, '<p><b>' + esc(d.referensi) + '</b> · ' + esc(d.namaToko) + ' · ' + esc(d.namaEkspedisi) + '</p><p>' + esc(d.barang) + ' · ' + d.qty + ' x ' + rp(d.harga) + ' = <b>' + rp(d.qty * d.harga) + '</b></p>', 'Ya, simpan').then(function (ya) {
+      barang: $('bBarang').value, qty: angkaInput($('bQty').value), satuan: $('bSat').value, ketBrg: $('bKet').value, harga: totalBiaya(), method: $('bMethod').value, jenisBiaya: $('bJenis').value };
+    konfirmasi('Simpan biaya ' + d.jenisBiaya, '<p><b>' + esc(d.referensi) + '</b> · ' + esc(d.namaToko) + ' · ' + esc(d.namaEkspedisi) + '</p><p>' + esc(d.barang) + ' · ' + d.qty + ' ' + esc(d.satuan) + ($('bModeHarga').value === 'satuan' ? ' x ' + rp(angkaInput($('bHarga').value)) : '') + ' = <b>' + rp(d.harga) + '</b></p>', 'Ya, simpan').then(function (ya) {
       if (!ya) return;
       api('simpanBiaya', d, 'Menyimpan biaya…').then(function (h) {
         if (!h.success) { $('bPesan').innerHTML = '<div class="gagal">' + esc(h.message) + '</div>'; return; }

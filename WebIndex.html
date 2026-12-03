@@ -211,7 +211,8 @@
             <label>Method<select id="bMethod"><option>CREDIT</option><option>CASH</option></select></label>
             <label>Qty<input id="bQty" inputmode="numeric" value="1"></label>
             <label>Satuan<input id="bSat" value="KOLI"></label>
-            <label>Harga satuan (Rp)<input id="bHarga" inputmode="numeric"></label>
+            <label>Cara isi harga<select id="bModeHarga"><option value="total">Total langsung (sesuai tagihan)</option><option value="satuan">Harga per satuan × qty</option></select></label>
+            <label><span id="bLabelHarga">Total biaya (Rp)</span><input id="bHarga" inputmode="numeric"></label>
             <label class="penuh-2">Keterangan barang<input id="bKet"></label>
             <label>No INV ekspedisi (catatan)<input id="bNoInv"></label>
           </div>
