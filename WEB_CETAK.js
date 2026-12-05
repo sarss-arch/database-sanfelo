@@ -38,17 +38,32 @@ function webFileCetak_() {
 }
 
 // DATA_BERSIH & DISKON di file cetak disamakan dulu dengan inventory (dipakai rumus nama barang)
+// ⚡ Tahap 4 (Des 2026): kalau isi master SAMA dengan salinan terakhir di file cetak, tidak ditulis ulang
+// (dulu: dikosongkan & ditulis ulang setiap cetak -- bagian paling lama). Sama dengan cara web SL.
 function webSegarkanMasterCetak_(ss) {
+  const cache = CacheService.getScriptCache();
   WEB_SHEET_MASTER_.forEach(function (nama) {
     const src = webMaster_(nama);
     const dst = ss.getSheetByName(nama);
     if (!dst) return;
     const lr = Math.max(src.getLastRow(), 1);
     const lc = Math.max(src.getLastColumn(), 1);
+    const nilai = src.getRange(1, 1, lr, lc).getValues();
+    let sidik = '';
+    try {
+      sidik = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,
+        lr + 'x' + lc + '|' + JSON.stringify(nilai), Utilities.Charset.UTF_8));
+    } catch (err) { sidik = ''; }
+    const kunci = 'WEBCETAK_' + ss.getId().slice(-12) + '_' + nama.replace(/\W/g, '');
+    const lastDst = dst.getLastRow(), lastColDst = dst.getLastColumn();
+    if (sidik && lastDst === lr && lastColDst <= lc && cache.get(kunci) === sidik) return;
     if (dst.getMaxRows() < lr) dst.insertRowsAfter(dst.getMaxRows(), lr - dst.getMaxRows());
     if (dst.getMaxColumns() < lc) dst.insertColumnsAfter(dst.getMaxColumns(), lc - dst.getMaxColumns());
-    dst.getRange(1, 1, Math.max(dst.getLastRow(), 1), Math.max(dst.getLastColumn(), 1)).clearContent();
-    dst.getRange(1, 1, lr, lc).setValues(src.getRange(1, 1, lr, lc).getValues());
+    // sisa isi lama di luar area baru dikosongkan (hasil akhir sama dengan "kosongkan semua lalu tulis")
+    if (lastDst > lr) dst.getRange(lr + 1, 1, lastDst - lr, Math.max(lastColDst, 1)).clearContent();
+    if (lastColDst > lc) dst.getRange(1, lc + 1, lr, lastColDst - lc).clearContent();
+    dst.getRange(1, 1, lr, lc).setValues(nilai);
+    if (sidik) { try { cache.put(kunci, sidik, 21600); } catch (err) { /* abaikan */ } }
   });
 }
 
